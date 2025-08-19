@@ -7,281 +7,329 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --text-color: #ffffff;
+            --canvas-bg: #000000;
+            --canvas-border: #ffffff;
+            --glow-color: #00aaff;
+            --button-bg: #333;
+            --button-hover-bg: #555;
+            --active-btn-bg: #00aaff;
+        }
+
+        body.light-mode {
+            --bg-color: #f0f0f0;
+            --text-color: #333333;
+            --canvas-bg: #ffffff;
+            --canvas-border: #000000;
+            --glow-color: #ff4500;
+            --button-bg: #ddd;
+            --button-hover-bg: #bbb;
+            --active-btn-bg: #ff4500;
+        }
+
         body {
             font-family: 'Press Start 2P', cursive;
-            background-color: #1a1a1a;
-            color: #ffffff;
+            background-color: var(--bg-color);
+            color: var(--text-color);
             display: flex;
             justify-content: center;
             align-items: center;
             height: 100vh;
             margin: 0;
             overflow: hidden;
+            transition: background-color 0.3s, color 0.3s;
         }
         canvas {
-            background-color: #000;
-            border: 4px solid #fff;
-            box-shadow: 0 0 20px #fff;
+            background-color: var(--canvas-bg);
+            border: 4px solid var(--canvas-border);
+            box-shadow: 0 0 20px var(--canvas-border);
             border-radius: 12px;
-        }
-        .container {
-            text-align: center;
+            transition: background-color 0.3s, border-color 0.3s, box-shadow 0.3s;
         }
         h1 {
             font-size: 3rem;
-            text-shadow: 0 0 10px #fff, 0 0 20px #fff, 0 0 30px #00f, 0 0 40px #00f, 0 0 50px #00f, 0 0 60px #00f, 0 0 70px #00f;
-            margin-bottom: 2rem;
+            text-shadow: 0 0 10px var(--text-color), 0 0 20px var(--text-color), 0 0 30px var(--glow-color), 0 0 40px var(--glow-color);
+            margin-bottom: 1.5rem;
+            transition: text-shadow 0.3s;
+        }
+        .controls {
+            margin-top: 1rem;
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+            align-items: center;
+        }
+        .control-row {
+            display: flex;
+            gap: 1rem;
+            justify-content: center;
+            align-items: center;
+        }
+        .btn {
+            padding: 0.5rem 1rem;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 0.8rem;
+            color: var(--text-color);
+            background-color: var(--button-bg);
+            border: 2px solid var(--canvas-border);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background-color 0.2s, transform 0.2s;
+        }
+        .btn:hover {
+            background-color: var(--button-hover-bg);
+            transform: translateY(-2px);
+        }
+        
+        /* NEW FEATURE: Style for the dropdown select menu */
+        .select-menu {
+            padding: 0.5rem;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 0.8rem;
+            color: var(--text-color);
+            background-color: var(--button-bg);
+            border: 2px solid var(--canvas-border);
+            border-radius: 8px;
+            cursor: pointer;
+            -webkit-appearance: none; /* Removes default browser styling */
+            appearance: none;
+            text-align: center;
         }
     </style>
 </head>
-<body class="bg-gray-900 flex flex-col justify-center items-center h-screen">
+<body class="flex-col">
 
-    <div class="container">
-        <h1>PONG</h1>
-        <canvas id="pongCanvas"></canvas>
+    <h1>PONG</h1>
+    <canvas id="pongCanvas"></canvas>
+    <div class="controls">
+        <div class="control-row">
+            <!-- NEW FEATURE: Dropdown for difficulty -->
+            <select id="difficultySelect" class="select-menu">
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+                <option value="extreme">Extreme</option>
+            </select>
+            <button id="startStopBtn" class="btn">Start</button>
+            <button id="themeBtn" class="btn">Light Mode</button>
+        </div>
     </div>
 
     <script>
         const canvas = document.getElementById('pongCanvas');
         const ctx = canvas.getContext('2d');
+        const startStopBtn = document.getElementById('startStopBtn');
+        const themeBtn = document.getElementById('themeBtn');
+        const difficultySelect = document.getElementById('difficultySelect'); // NEW FEATURE
+
+        // --- Game State ---
+        let isGameRunning = false;
+        let particles = [];
+        let currentDifficulty = 'easy'; // Default difficulty
+
+        // Difficulty settings object
+        const difficultySettings = {
+            easy: { computerLevel: 0.04 },
+            medium: { computerLevel: 0.07 },
+            hard: { computerLevel: 0.1 },
+            extreme: { computerLevel: 0.15 }
+        };
 
         // --- Game Configuration ---
         const PADDLE_WIDTH = 15;
         const PADDLE_HEIGHT = 100;
         const BALL_RADIUS = 10;
-        const PADDLE_SPEED = 8;
         const WINNING_SCORE = 5;
 
-        let ball, player, computer, scores;
+        let ball, player, computer;
 
-        // --- Utility Functions ---
         function resizeCanvas() {
             const aspectRatio = 16 / 9;
             let newWidth = window.innerWidth * 0.8;
             let newHeight = newWidth / aspectRatio;
 
-            if (newHeight > window.innerHeight * 0.7) {
-                newHeight = window.innerHeight * 0.7;
+            if (newHeight > window.innerHeight * 0.6) { // Adjusted size for better layout
+                newHeight = window.innerHeight * 0.6;
                 newWidth = newHeight * aspectRatio;
             }
 
             canvas.width = newWidth;
             canvas.height = newHeight;
             
-            // Re-initialize game objects on resize to adapt to new dimensions
             initGameObjects();
         }
 
-        // --- Game Object Initialization ---
         function initGameObjects() {
-            // Ball object
             ball = {
                 x: canvas.width / 2,
                 y: canvas.height / 2,
                 radius: BALL_RADIUS,
                 speedX: 5,
                 speedY: 5,
-                color: '#fff'
             };
-
-            // Player's paddle
             player = {
                 x: 10,
                 y: (canvas.height - PADDLE_HEIGHT) / 2,
                 width: PADDLE_WIDTH,
                 height: PADDLE_HEIGHT,
-                color: '#fff',
                 score: 0
             };
-
-            // Computer's paddle
             computer = {
                 x: canvas.width - PADDLE_WIDTH - 10,
                 y: (canvas.height - PADDLE_HEIGHT) / 2,
                 width: PADDLE_WIDTH,
                 height: PADDLE_HEIGHT,
-                color: '#fff',
                 score: 0
             };
+            particles = [];
         }
-
 
         // --- Drawing Functions ---
-
-        // Draw a rectangle (for paddles)
-        function drawRect(x, y, w, h, color) {
-            ctx.fillStyle = color;
-            ctx.fillRect(x, y, w, h);
-        }
-
-        // Draw a circle (for the ball)
-        function drawCircle(x, y, r, color) {
-            ctx.fillStyle = color;
-            ctx.beginPath();
-            ctx.arc(x, y, r, 0, Math.PI * 2, false);
-            ctx.closePath();
-            ctx.fill();
-        }
-
-        // Draw the text (scores)
-        function drawText(text, x, y, color) {
-            ctx.fillStyle = color;
-            ctx.font = `${canvas.width * 0.05}px 'Press Start 2P'`;
-            ctx.fillText(text, x, y);
-        }
-        
-        // Draw the net
-        function drawNet() {
-            for (let i = 0; i <= canvas.height; i += 15) {
-                drawRect(canvas.width / 2 - 1, i, 2, 10, '#fff');
-            }
-        }
-
+        function drawRect(x, y, w, h, color) { ctx.fillStyle = color; ctx.fillRect(x, y, w, h); }
+        function drawCircle(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2, false); ctx.closePath(); ctx.fill(); }
+        function drawText(text, x, y, color, size) { ctx.fillStyle = color; ctx.font = `${size || (canvas.width * 0.05)}px 'Press Start 2P'`; ctx.textAlign = 'center'; ctx.fillText(text, x, y); }
+        function drawNet(color) { for (let i = 0; i <= canvas.height; i += 15) { drawRect(canvas.width / 2 - 1, i, 2, 10, color); } }
 
         // --- Game Logic ---
-
-        // Reset the ball to the center
         function resetBall() {
             ball.x = canvas.width / 2;
             ball.y = canvas.height / 2;
-            // Reverse direction to serve to the other player
-            ball.speedX = -ball.speedX;
-            ball.speedY = (Math.random() > 0.5 ? 1 : -1) * 5; // Randomize Y direction
+            ball.speedX = -ball.speedX > 0 ? 5 : -5; // Reset speed to base
+            ball.speedY = (Math.random() > 0.5 ? 1 : -1) * 5;
         }
 
-        // Collision detection logic
         function collision(b, p) {
-            p.top = p.y;
-            p.bottom = p.y + p.height;
-            p.left = p.x;
-            p.right = p.x + p.width;
-
-            b.top = b.y - b.radius;
-            b.bottom = b.y + b.radius;
-            b.left = b.x - b.radius;
-            b.right = b.x + b.radius;
-
+            p.top = p.y; p.bottom = p.y + p.height; p.left = p.x; p.right = p.x + p.width;
+            b.top = b.y - b.radius; b.bottom = b.y + b.radius; b.left = b.x - b.radius; b.right = b.x + b.radius;
             return p.left < b.right && p.top < b.bottom && p.right > b.left && p.bottom > b.top;
         }
 
-        // Update game state: move paddles, ball, check for collisions and score
+        function createExplosion(x, y, type) {
+            const baseHue = (type === 'player') ? 200 : 0;
+            for (let i = 0; i < 50; i++) {
+                particles.push({
+                    x: x, y: y, size: Math.random() * 4 + 2,
+                    speedX: (Math.random() - 0.5) * 8, speedY: (Math.random() - 0.5) * 8,
+                    color: `hsl(${Math.random() * 60 + baseHue}, 100%, 70%)`, life: 100 
+                });
+            }
+        }
+
         function update() {
-            // Move the ball
+            if (player.score >= WINNING_SCORE || computer.score >= WINNING_SCORE) {
+                isGameRunning = false;
+                startStopBtn.textContent = 'Restart';
+                return;
+            }
+
             ball.x += ball.speedX;
             ball.y += ball.speedY;
 
-            // Ball collision with top and bottom walls
-            if (ball.y + ball.radius > canvas.height || ball.y - ball.radius < 0) {
-                ball.speedY = -ball.speedY;
-            }
+            if (ball.y + ball.radius > canvas.height || ball.y - ball.radius < 0) { ball.speedY = -ball.speedY; }
 
-            // Determine which paddle is being hit
             let targetPaddle = (ball.x < canvas.width / 2) ? player : computer;
-
-            // If a collision happens
             if (collision(ball, targetPaddle)) {
-                // Calculate where the ball hit the paddle
                 let collidePoint = (ball.y - (targetPaddle.y + targetPaddle.height / 2));
-                // Normalize the value to be between -1 and 1
                 collidePoint = collidePoint / (targetPaddle.height / 2);
-
-                // Calculate the angle in Radian
                 let angleRad = (Math.PI / 4) * collidePoint;
-
-                // Change the X and Y velocity direction
                 let direction = (ball.x < canvas.width / 2) ? 1 : -1;
                 ball.speedX = direction * 5 * Math.cos(angleRad);
                 ball.speedY = 5 * Math.sin(angleRad);
-                
-                // Increase ball speed slightly after each hit
                 ball.speedX *= 1.1;
                 ball.speedY *= 1.1;
             }
 
-            // Update score and reset ball
             if (ball.x - ball.radius < 0) {
                 computer.score++;
+                createExplosion(canvas.width / 2, canvas.height / 2, 'computer');
                 resetBall();
             } else if (ball.x + ball.radius > canvas.width) {
                 player.score++;
+                createExplosion(canvas.width / 2, canvas.height / 2, 'player');
                 resetBall();
             }
             
-            // Simple AI for computer paddle
-            // It tries to follow the ball's Y position
-            let computerLevel = 0.1;
-            computer.y += ((ball.y - (computer.y + computer.height / 2))) * computerLevel;
+            const difficulty = difficultySettings[currentDifficulty];
+            computer.y += ((ball.y - (computer.y + computer.height / 2))) * difficulty.computerLevel;
+            if (computer.y < 0) computer.y = 0;
+            else if (computer.y + computer.height > canvas.height) computer.y = canvas.height - computer.height;
             
-            // Prevent computer paddle from going out of bounds
-            if (computer.y < 0) {
-                computer.y = 0;
-            } else if (computer.y + computer.height > canvas.height) {
-                computer.y = canvas.height - computer.height;
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i]; p.x += p.speedX; p.y += p.speedY; p.life--;
+                if (p.life <= 0) { particles.splice(i, 1); }
             }
         }
 
-        // Render the game on the canvas
         function render() {
-            // Clear the canvas with a black screen
-            drawRect(0, 0, canvas.width, canvas.height, '#000');
+            const styles = getComputedStyle(document.body);
+            const primaryColor = styles.getPropertyValue('--canvas-border');
+            const bgColor = styles.getPropertyValue('--canvas-bg');
 
-            // Draw the net
-            drawNet();
+            drawRect(0, 0, canvas.width, canvas.height, bgColor);
+            drawNet(primaryColor);
+            drawText(player.score, canvas.width / 4, canvas.height / 5, primaryColor);
+            drawText(computer.score, 3 * canvas.width / 4, canvas.height / 5, primaryColor);
+            drawRect(player.x, player.y, player.width, player.height, primaryColor);
+            drawRect(computer.x, computer.y, computer.width, computer.height, primaryColor);
+            drawCircle(ball.x, ball.y, ball.radius, primaryColor);
+            particles.forEach(p => { drawRect(p.x, p.y, p.size, p.size, p.color); });
 
-            // Draw the scores
-            drawText(player.score, canvas.width / 4, canvas.height / 5, '#fff');
-            drawText(computer.score, 3 * canvas.width / 4, canvas.height / 5, '#fff');
-
-            // Draw the paddles
-            drawRect(player.x, player.y, player.width, player.height, player.color);
-            drawRect(computer.x, computer.y, computer.width, computer.height, computer.color);
-
-            // Draw the ball
-            drawCircle(ball.x, ball.y, ball.radius, ball.color);
-        }
-        
-        // Check for a winner
-        function checkWinner() {
-            if (player.score >= WINNING_SCORE || computer.score >= WINNING_SCORE) {
-                const winner = player.score >= WINNING_SCORE ? "Player" : "Computer";
-                drawText(`${winner} Wins!`, canvas.width / 2 - (canvas.width * 0.25), canvas.height / 2, '#0f0');
-                return true; // Game is over
+            if (!isGameRunning) {
+                let message;
+                if (player.score >= WINNING_SCORE) { message = "You Win!"; } 
+                else if (computer.score >= WINNING_SCORE) { message = "Computer Wins!"; } 
+                else if (startStopBtn.textContent === 'Start') { message = "Press Start"; } 
+                else { message = "Paused"; }
+                drawText(message, canvas.width / 2, canvas.height / 2, primaryColor, canvas.width * 0.06);
             }
-            return false; // Game continues
         }
 
-
-        // --- Main Game Loop ---
         function gameLoop() {
-            if (!checkWinner()) {
-                update();
-                render();
-            }
-            // requestAnimationFrame calls gameLoop on the next frame
+            if (isGameRunning) { update(); }
+            render();
             requestAnimationFrame(gameLoop);
         }
 
-        // --- Event Listeners ---
-
-        // Listen for mouse movement to control the player paddle
         canvas.addEventListener('mousemove', (event) => {
             let rect = canvas.getBoundingClientRect();
             player.y = event.clientY - rect.top - player.height / 2;
-            
-            // Prevent player paddle from going out of bounds
-            if (player.y < 0) {
-                player.y = 0;
-            } else if (player.y + player.height > canvas.height) {
-                player.y = canvas.height - player.height;
-            }
+            if (player.y < 0) player.y = 0;
+            else if (player.y + player.height > canvas.height) player.y = canvas.height - player.height;
         });
         
-        // Listen for window resize
         window.addEventListener('resize', resizeCanvas);
 
-        // --- Start the game ---
-        resizeCanvas(); // Initial setup
-        gameLoop(); // Start the game loop
+        startStopBtn.addEventListener('click', () => {
+            if (startStopBtn.textContent === 'Restart') {
+                initGameObjects();
+                isGameRunning = true;
+                startStopBtn.textContent = 'Stop';
+                return;
+            }
+            isGameRunning = !isGameRunning;
+            startStopBtn.textContent = isGameRunning ? 'Stop' : 'Start';
+        });
+
+        themeBtn.addEventListener('click', () => {
+            document.body.classList.toggle('light-mode');
+            const isLight = document.body.classList.contains('light-mode');
+            themeBtn.textContent = isLight ? 'Dark Mode' : 'Light Mode';
+        });
+
+        // NEW FEATURE: Difficulty selection logic for dropdown
+        difficultySelect.addEventListener('change', (e) => {
+            currentDifficulty = e.target.value;
+            // Reset game to apply changes and stop current round
+            isGameRunning = false;
+            startStopBtn.textContent = 'Start';
+            initGameObjects();
+            render(); 
+        });
+
+        resizeCanvas();
+        gameLoop();
 
     </script>
 </body>
